@@ -1,5 +1,6 @@
-"""Small command-line demonstration of REVIVE phases 1–3."""
+"""Command-line demonstration of the complete REVIVE pipeline."""
 import argparse
+import json
 from pathlib import Path
 import cv2
 import numpy as np
@@ -8,16 +9,32 @@ from .utils.image_io import load_image, save_image
 from .preprocessing import prepare_image
 from .damage.detection import build_damage_maps
 from .damage.severity import calculate_severity, severity_labels
+from .restoration import RestorationConfig, restore
+from .restoration.masks import load_mask
 
 
 def main():
-    parser = argparse.ArgumentParser(description="REVIVE damage analysis demo")
+    parser = argparse.ArgumentParser(description="REVIVE damage analysis and restoration demo")
     parser.add_argument(
         "--input",
         default="data/original/REPLACE_WITH_IMAGE.jpg",
         help="Path to an input photograph."
     )
     parser.add_argument("--output", default="outputs", help="Output directory.")
+    parser.add_argument("--no-restore", action="store_true",
+                        help="Run only preprocessing and damage analysis.")
+    parser.add_argument("--mode", choices=["adaptive", "uniform"], default="adaptive")
+    parser.add_argument("--contrast-mode", choices=["model", "stretch"], default="model")
+    parser.add_argument("--aggressive-real-damage", action="store_true",
+                        help="Enable multi-scale crack, tear, and peeling detection.")
+    parser.add_argument("--lama-model", default=None,
+                        help="Optional pretrained LaMa ONNX checkpoint for masked inpainting.")
+    parser.add_argument("--lama-mask-threshold", type=float, default=55.0,
+                        help="Residual threshold used for the LaMa damage mask.")
+    parser.add_argument("--lama-allow-large-mask", action="store_true",
+                        help="Allow broad irregular regions in the LaMa mask; review carefully.")
+    parser.add_argument("--damage-mask", default=None,
+                        help="Reviewed PNG mask; white is damage and black is protected content.")
     args = parser.parse_args()
 
     image = load_image(args.input)
@@ -41,6 +58,30 @@ def main():
                    np.clip(score_map * 255, 0, 255).astype(np.uint8))
         save_image(output_dir / f"{name}_mask.png",
                    analysis["detection_masks"][name])
+
+    if not args.no_restore:
+        damage_mask = (load_mask(args.damage_mask, bgr.shape[:2])
+                       if args.damage_mask else None)
+        result = restore(
+            bgr, analysis, mode=args.mode,
+            config=RestorationConfig(
+                contrast_mode=args.contrast_mode,
+                aggressive_real_damage=args.aggressive_real_damage,
+                lama_model_path=args.lama_model,
+                lama_mask_threshold=args.lama_mask_threshold,
+                lama_allow_large_mask=args.lama_allow_large_mask,
+                protect_outside_mask=damage_mask is not None),
+            damage_mask=damage_mask)
+        save_image(output_dir / f"restored_{args.mode}.png", result["restored"])
+        save_image(output_dir / "comparison.png", np.hstack([bgr, result["restored"]]))
+        save_image(output_dir / "scratch_pixel_mask.png", result["scratch_mask"])
+        if damage_mask is not None:
+            save_image(output_dir / "reviewed_damage_mask.png", damage_mask)
+        for name, alpha in result["strengths"].items():
+            save_image(output_dir / f"strength_{name}.png",
+                       np.clip(alpha * 255, 0, 255).astype(np.uint8))
+        with (output_dir / "decisions.json").open("w") as stream:
+            json.dump(result["decisions"], stream, indent=2)
 
     print(f"Analyzed image: {args.input}")
     print(f"Patch count: {len(analysis['features'])}")

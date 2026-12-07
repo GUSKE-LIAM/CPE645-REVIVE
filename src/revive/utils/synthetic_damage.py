@@ -61,7 +61,32 @@ def add_scratches(image, count=18, max_width=3, rng=None):
     return result, mask
 
 
-def create_damaged_image(image, damage_types=None, seed=42):
+def random_region_mask(shape, rng, count=1, min_frac=0.15, max_frac=0.35,
+                       feather=10.0):
+    """Create one or more feathered elliptical regions in [0, 1]."""
+    height, width = shape[:2]
+    hard = np.zeros((height, width), dtype=np.uint8)
+    short = min(height, width)
+    for _ in range(int(count)):
+        center = (int(rng.integers(0, width)), int(rng.integers(0, height)))
+        axes = (max(4, int(rng.uniform(min_frac, max_frac) * short)),
+                max(4, int(rng.uniform(min_frac, max_frac) * short)))
+        angle = float(rng.uniform(0, 180))
+        cv2.ellipse(hard, center, axes, angle, 0, 360, 255, -1)
+    soft = hard.astype(np.float32) / 255.0
+    if feather and feather > 0:
+        soft = cv2.GaussianBlur(soft, (0, 0), feather)
+    return np.clip(soft, 0.0, 1.0)
+
+
+def _composite(damaged, original, soft):
+    alpha = soft[..., None] if damaged.ndim == 3 else soft
+    out = alpha * damaged.astype(np.float32) + (1.0 - alpha) * original.astype(np.float32)
+    return np.clip(np.rint(out), 0, 255).astype(np.uint8)
+
+
+def create_damaged_image(image, damage_types=None, seed=42, localized=False,
+                         region_count=1, return_soft=False):
     """
     Apply selected corruptions in sequence.
 
@@ -75,7 +100,7 @@ def create_damaged_image(image, damage_types=None, seed=42):
     damage_types = damage_types or ["noise", "blur", "fading", "scratches"]
     rng = np.random.default_rng(seed)
     damaged = image.copy()
-    masks = {}
+    masks, soft_masks = {}, {}
 
     allowed = {"noise", "blur", "fading", "scratches"}
     unknown = set(damage_types) - allowed
@@ -83,6 +108,7 @@ def create_damaged_image(image, damage_types=None, seed=42):
         raise ValueError(f"Unknown damage types: {sorted(unknown)}")
 
     for damage in damage_types:
+        before = damaged
         if damage == "noise":
             damaged, masks[damage] = add_gaussian_noise(damaged, sigma=12, rng=rng)
         elif damage == "blur":
@@ -92,4 +118,14 @@ def create_damaged_image(image, damage_types=None, seed=42):
         elif damage == "scratches":
             damaged, masks[damage] = add_scratches(damaged, count=18, rng=rng)
 
+        if localized and damage != "scratches":
+            soft = random_region_mask(image.shape, rng, count=region_count)
+            damaged = _composite(damaged, before, soft)
+            masks[damage] = (soft >= 0.5).astype(np.uint8) * 255
+            soft_masks[damage] = soft
+        else:
+            soft_masks[damage] = masks[damage].astype(np.float32) / 255.0
+
+    if return_soft:
+        return damaged, masks, soft_masks
     return damaged, masks
