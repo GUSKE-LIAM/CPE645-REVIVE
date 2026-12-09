@@ -1,4 +1,4 @@
-# REVIVE — Phases 1–4
+# REVIVE: damage-aware restoration of old black-and-white photographs
 
 ## Quick start: the web app
 
@@ -10,8 +10,9 @@ python -m src.revive.webapp
 
 REVIVE is scoped to **black-and-white photographs**: uploads are converted to
 greyscale, and finishing offers three filters (Black and white, Sepia, High
-contrast). Without the models, full repair falls back to classical exemplar
-inpainting.
+contrast). Without the AI models, Auto and Careful repair use classical
+methods and the app shows a banner saying so; Full repair stops with install
+instructions.
 
 ## Damage levels
 
@@ -29,7 +30,11 @@ long, connected cracks weighted by fold evidence, losses inside the central 80%
 (a white print border is not damage), dark tears that show the backing (at
 least 85 grey levels darker than their surroundings), and a 10% margin that
 ignores card mounts. On an 11-photo test folder labelled by eye, the automatic
-level matched 10 of 11 and all were within one level. The app's **Auto** mode
+level matched 10 of 11 and all were within one level. On the 146 clean
+candidates of the Kaggle vintage set, however, only 41 graded Level 1 (a 72%
+false-alarm rate): small, low-resolution scans with dust and print borders are
+graded too harshly. This is a known limitation to fix before reporting
+Kaggle numbers. The app's **Auto** mode
 (default) uses the level to choose how strongly to repair, so lightly aged
 photos are never rebuilt by AI. Full repair without the models stops with
 install instructions instead of falling back silently.
@@ -43,7 +48,7 @@ Restoration Clean and Damaged* set, MIT licence):
 
 ```bash
 python -m src.revive.evaluate_levels --clean   data/kaggle/01_Clean_Candidates_GT   # false-alarm rate
-python -m src.revive.evaluate_levels --damaged data/kaggle/<damaged folder>         # share graded 3-4
+python -m src.revive.evaluate_levels --damaged data/kaggle/02_Damaged_Testing_Set # share graded 3-4
 python -m src.revive.evaluate_levels --labels  data/folder/levels.csv        # columns file,level
 ```
 
@@ -88,7 +93,7 @@ Back to Life", CVPR 2020) run networks over the whole photo. REVIVE is a
 | Model | Job | Licence |
 |---|---|---|
 | LaMa (Suvorov et al., WACV 2022), ONNX | fill cracks, tears, missing pieces in overlapping 512 px tiles | Apache-2.0 |
-| CodeFormer (Zhou et al., NeurIPS 2022), ONNX; GFPGAN v1.4 fallback | rebuild aligned faces (fidelity 0.5) | S-Lab 1.0 (non-commercial) / Apache-2.0 |
+| CodeFormer (Zhou et al., NeurIPS 2022), ONNX; GFPGAN v1.4 fallback | rebuild aligned faces (fidelity 0.8 / 0.7 / 0.6 for Levels 2 / 3 / 4) | S-Lab 1.0 (non-commercial) / Apache-2.0 |
 | YuNet (OpenCV Zoo) | face detection and five landmarks | MIT |
 | U^2-Net human segmentation | people vs background map (available in `ml.people_mask`) | Apache-2.0 |
 
@@ -110,16 +115,19 @@ undamaged areas, grain, and the share of pixels changed outside repairs and
 faces. `python -m src.revive.benchmark --clean data/clean` damages clean
 greyscale photos with branching cracks, a torn-off piece, blur and grain, and
 reports PSNR/SSIM overall, on damaged pixels, and on pixels more than 5 px
-from damage. On 8 clean images (512 px):
+from damage. On 8 clean images (up to 640 px):
 
 | Scenario | Method | PSNR | SSIM |
 |---|---|---|---|
-| Cracks + torn piece | Damaged input | 12.7 | 0.726 |
-| | REVIVE full (classical) | 20.1 | 0.718 |
-| | REVIVE full (AI models) | 18.9 | **0.736** |
-| Cracks + blur + grain | Damaged input | 19.0 | 0.566 |
-| | REVIVE full (classical) | 22.0 | 0.594 |
-| | REVIVE full (AI models) | **23.8** | **0.620** |
+| Cracks + torn piece | Damaged input | 12.7 | 0.736 |
+| | REVIVE full (classical) | **20.2** | 0.720 |
+| | REVIVE full (AI models) | 19.0 | 0.735 |
+| Cracks + blur + grain | Damaged input | 19.3 | 0.570 |
+| | REVIVE full (classical) | 22.6 | 0.595 |
+| | REVIVE full (AI models) | **23.5** | **0.614** |
+
+SSIM is dominated by the undamaged pixels, so on the tear scenario both fills
+stay close to the input's SSIM while PSNR rises by 6 to 7 dB.
 
 PSNR favours smooth averages over realistic but non-identical texture, which
 is why the classical fill scores higher PSNR on large tears while the models
@@ -215,8 +223,9 @@ because an inpainting model cannot know the original identity details.
   with thick structures removed, so faces and texture under the brush are
   kept. On a synthetic crazed portrait painted with a 25 px brush, snapping
   raised PSNR from 17.7 dB (fill everything painted) to 23.9 dB.
-- **Finishing** (`finish.py`): optional auto tone, clarity, colour, and
-  sepia/neutral/warm toning applied after restoration. It is kept out of the
+- **Finishing** (`finish.py`): optional auto tone, clarity, and one of three
+  filters (Black and white, Sepia with a tint-strength slider, High contrast)
+  applied after restoration. It is kept out of the
   restoration metrics because it enhances rather than restores.
 - A reviewed `damage_mask` is now always applied, even when automatic
   scratch scores are low.
@@ -293,4 +302,4 @@ pairs and report their limitations.
 - `data/synthetic/`: optional saved synthetic damaged images.
 - `data/real_damaged/`: real damaged photographs.
 
-Do not commit private family photographs or large datasets without permission. The `.gitignore` excludes data contents by default.
+Do not commit private family photographs or large datasets without permission. The `.gitignore` excludes `models/`, `data/kaggle/`, `data/clean/`, `data/real_damaged/` and `data/masks/`.
