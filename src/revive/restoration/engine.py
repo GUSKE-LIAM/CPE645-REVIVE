@@ -6,6 +6,8 @@ import numpy as np
 
 from ..damage.detection import build_damage_maps
 from . import operators as ops
+from .cracks import CrackParams, detect_cracks, grow_crack_network, snap_mask
+from .deblur import deblur as rl_deblur, estimate_blur_sigma
 
 ORDER = ("scratches", "noise", "fading", "blur")
 NOISE_SCORE_SCALE = 24.0
@@ -20,6 +22,7 @@ class RestorationConfig:
     scratch_feather_sigma: float = 1.0
     min_mean_strength: float = 0.01
     denoise_method: str = "nlmeans"
+    denoise_keep: float = 0.35          # share of original grain kept (texture)
     sharpen_sigma: float = 1.4
     # Selected by outputs/calibration/results.csv on the 20-image clean set.
     sharpen_amount: float = 0.6
@@ -39,6 +42,25 @@ class RestorationConfig:
     lama_mask_threshold: float = 55.0
     lama_allow_large_mask: bool = False
     protect_outside_mask: bool = True
+    # "classic": thin-line scratch detector (synthetic experiments).
+    # "fold": fold-aware crack detector for real damaged scans.
+    crack_detector: str = "classic"
+    fold_inpaint_radius: int = 5
+    # fold mode: add bright crack branches that connect to detected cracks
+    grow_network: bool = True
+    # fold/reviewed masks: "exemplar" copies texture into wide damage, "diffusion" is NS/Telea only
+    fold_fill: str = "exemplar"
+    crack_params: CrackParams = field(default_factory=CrackParams)
+    # "rl": blur-estimated Richardson-Lucy deconvolution; "unsharp": legacy sharpening.
+    deblur_method: str = "rl"
+    # Snap a loosely painted reviewed mask to the crack pixels inside it.
+    snap_reviewed_mask: bool = False
+    # Clean benchmark images estimate sigma <= 0.70; Gaussian blur of 1.1 estimates >= 0.87.
+    deblur_min_sigma: float = 0.8
+    deblur_full_sigma: float = 1.1
+    # Closed-loop check: reject/soften deconvolution that inflates noise.
+    verify_deblur: bool = True
+    deblur_max_noise_gain: float = 1.5
 
 
 def smoothstep(x, low, high):
@@ -57,6 +79,31 @@ def soft_blend(candidate, current, alpha):
     a = alpha[..., None] if candidate.ndim == 3 else alpha
     out = a * candidate.astype(np.float32) + (1.0 - a) * current.astype(np.float32)
     return np.clip(np.rint(out), 0, 255).astype(np.uint8)
+
+
+def _verify_deblur(before, candidate, sigma, iterations, config):
+    """Closed-loop check: accept deconvolution only if it does not inflate noise.
+
+    Noise is re-measured with the same MAD estimator used for detection. If
+    the gain is too large the deconvolution is retried with half the
+    iterations, and rejected if it still fails.
+    """
+    def noise(img):
+        return ops.estimate_noise_sigma(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY))
+
+    base = noise(before)
+    limit = config.deblur_max_noise_gain * base + 0.5
+    after = noise(candidate)
+    check = {"noise_before": base, "noise_after": after, "retries": 0}
+    while after > limit and iterations > 4:
+        iterations //= 2
+        candidate, _, _ = rl_deblur(before, sigma=sigma, iterations=iterations,
+                                    min_sigma=config.deblur_min_sigma)
+        after = noise(candidate)
+        check.update(noise_after=after, retries=check["retries"] + 1,
+                     final_iterations=iterations)
+    check["passed"] = bool(after <= limit)
+    return (candidate if check["passed"] else None), check
 
 
 def restore(bgr, analysis=None, mode="adaptive", config=None, operations=ORDER,
@@ -98,6 +145,26 @@ def restore(bgr, analysis=None, mode="adaptive", config=None, operations=ORDER,
         alpha = strengths[name]
         record = {"mean_strength": float(alpha.mean()),
                   "coverage": float(np.mean(alpha >= 0.5))}
+        blur_sigma = None
+        if name == "blur" and config.deblur_method == "rl":
+            blur_sigma = estimate_blur_sigma(cv2.cvtColor(current, cv2.COLOR_BGR2GRAY))
+            record["estimated_sigma"] = blur_sigma
+            if blur_sigma < config.deblur_min_sigma:
+                decisions[name] = {**record, "applied": False,
+                                   "reason": f"image already sharp (blur sigma {blur_sigma:.2f})"}
+                continue
+            if mode == "adaptive":
+                # A clearly blurred photo is deblurred everywhere; borderline
+                # blur stays limited to regions the blur score map flags.
+                confidence = float(smoothstep(np.float32(blur_sigma), config.deblur_min_sigma,
+                                              config.deblur_full_sigma))
+                alpha = np.maximum(alpha, confidence).astype(np.float32)
+                strengths[name] = alpha
+                record.update(mean_strength=float(alpha.mean()),
+                              coverage=float(np.mean(alpha >= 0.5)),
+                              global_confidence=confidence)
+        bypass_min = (name == "scratches" and
+                      (damage_mask is not None or config.crack_detector == "fold"))
         if name == "fading" and mode == "adaptive" and config.contrast_mode == "model":
             lum = cv2.cvtColor(current, cv2.COLOR_BGR2LAB)[:, :, 0].astype(np.float32)
             estimated = ops.estimate_fading(lum)
@@ -109,20 +176,32 @@ def restore(bgr, analysis=None, mode="adaptive", config=None, operations=ORDER,
             alpha = np.ones(shape, dtype=np.float32)
             strengths[name] = alpha
             record.update(mean_strength=1.0, coverage=1.0)
-        elif mode == "adaptive" and record["mean_strength"] < config.min_mean_strength:
+        elif (mode == "adaptive" and not bypass_min
+              and record["mean_strength"] < config.min_mean_strength):
             decisions[name] = {**record, "applied": False,
                                "reason": "strength below min_mean_strength"}
             continue
 
         if name == "scratches":
             region = None if mode == "uniform" else alpha
-            scratch_mask = (damage_mask.copy() if damage_mask is not None else
-                            ops.pixel_scratch_mask(
+            if damage_mask is not None:
+                scratch_mask = damage_mask.copy()
+                if config.snap_reviewed_mask:
+                    record["painted_coverage"] = float(np.mean(scratch_mask > 0))
+                    scratch_mask = snap_mask(current, scratch_mask)
+            elif config.crack_detector == "fold":
+                scratch_mask = detect_cracks(current, config.crack_params)
+                if config.grow_network and scratch_mask.any():
+                    scratch_mask = grow_crack_network(current, scratch_mask)
+            else:
+                scratch_mask = (ops.pixel_scratch_mask(
                                 cv2.cvtColor(current, cv2.COLOR_BGR2GRAY), region_weight=region,
                                 polarity=config.scratch_polarity,
                                 weak_threshold=config.scratch_weak_threshold,
                                 strong_threshold=config.scratch_strong_threshold,
                                 median_size=config.scratch_median_size))
+            record["detector"] = ("reviewed mask" if damage_mask is not None
+                                  else config.crack_detector)
             if damage_mask is None and config.aggressive_real_damage and mode == "adaptive":
                 broad = ops.broad_damage_mask(
                     cv2.cvtColor(current, cv2.COLOR_BGR2GRAY),
@@ -152,8 +231,16 @@ def restore(bgr, analysis=None, mode="adaptive", config=None, operations=ORDER,
             else:
                 radius = (config.broad_inpaint_radius
                           if config.allow_large_inpaint else config.inpaint_radius)
-                candidate = ops.inpaint_scratches(current, scratch_mask,
-                                                  radius, config.inpaint_method)
+                if config.crack_detector == "fold" or damage_mask is not None:
+                    radius = max(radius, config.fold_inpaint_radius)
+                if ((config.crack_detector == "fold" or damage_mask is not None)
+                        and config.fold_fill == "exemplar"):
+                    from .exemplar import fill_large_and_small
+                    candidate = fill_large_and_small(current, scratch_mask)
+                    record["fill"] = "exemplar + diffusion"
+                else:
+                    candidate = ops.inpaint_scratches(current, scratch_mask,
+                                                      radius, config.inpaint_method)
             alpha = scratch_mask.astype(np.float32) / 255.0
             if config.scratch_feather_sigma > 0:
                 alpha = np.maximum(alpha, cv2.GaussianBlur(
@@ -168,12 +255,27 @@ def restore(bgr, analysis=None, mode="adaptive", config=None, operations=ORDER,
             else:
                 sigma = ops.estimate_noise_sigma(cv2.cvtColor(current, cv2.COLOR_BGR2GRAY))
             record["estimated_sigma"] = sigma
-            candidate = ops.denoise(current, sigma=sigma, method=config.denoise_method)
+            candidate = ops.denoise(current, sigma=sigma, method=config.denoise_method,
+                                    keep=config.denoise_keep)
         elif name == "fading":
             candidate = ops.contrast_restore(current, mode=config.contrast_mode,
                                              clahe_clip=config.contrast_clahe_clip)
         elif name == "blur":
-            candidate = ops.unsharp_mask(current, config.sharpen_sigma, config.sharpen_amount)
+            if config.deblur_method == "rl":
+                candidate, _, iters = rl_deblur(current, sigma=blur_sigma,
+                                                min_sigma=config.deblur_min_sigma)
+                record["rl_iterations"] = iters
+                if config.verify_deblur:
+                    candidate, check = _verify_deblur(current, candidate, blur_sigma,
+                                                      iters, config)
+                    record["verification"] = check
+                    if candidate is None:
+                        decisions[name] = {**record, "applied": False,
+                                           "reason": "rejected by verification (noise gain)"}
+                        continue
+            else:
+                candidate = ops.unsharp_mask(current, config.sharpen_sigma,
+                                             config.sharpen_amount)
         else:
             raise ValueError(f"Unknown operation: {name}")
         current = soft_blend(candidate, current, alpha)

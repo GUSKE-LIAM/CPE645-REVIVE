@@ -1,0 +1,87 @@
+{
+  "images": [
+    "astronaut.png",
+    "camera.png",
+    "chelsea.png",
+    "clock.png",
+    "coffee.png",
+    "coins.png",
+    "moon.png",
+    "rocket.png"
+  ],
+  "max_side": 640,
+  "seconds_per_image": {
+    "Damaged input": 0.0,
+    "Uniform filtering": 0.3,
+    "REVIVE careful": 3.1,
+    "REVIVE full (classical)": 5.5,
+    "REVIVE full (AI models)": 14.7
+  },
+  "results": {
+    "cracks_tears": {
+      "label": "Cracks and a torn-off piece",
+      "methods": {
+        "Damaged input": {
+          "psnr": 12.713,
+          "ssim": 0.736,
+          "psnr_damaged": 9.124,
+          "psnr_undamaged": 99.0
+        },
+        "Uniform filtering": {
+          "psnr": 11.751,
+          "ssim": 0.71,
+          "psnr_damaged": 8.673,
+          "psnr_undamaged": 25.703
+        },
+        "REVIVE careful": {
+          "psnr": 12.213,
+          "ssim": 0.717,
+          "psnr_damaged": 9.339,
+          "psnr_undamaged": 21.651
+        },
+        "REVIVE full (classical)": {
+          "psnr": 20.167,
+          "ssim": 0.72,
+          "psnr_damaged": 18.151,
+          "psnr_undamaged": 24.344
+        },
+        "REVIVE full (AI models)": {
+          "psnr": 19.009,
+          "ssim": 0.735,
+          "psnr_damaged": 17.049,
+          "psnr_undamaged": 23.927
+        }
+      }
+    },
+    "mixed": {
+      "label": "Cracks plus blur and grain",
+      "methods": {
+        "Damaged input": {
+          "psnr": 19.285,
+          "ssim": 0.57,
+          "psnr_damaged": 19.285
+        },
+        "Uniform filtering": {
+          "psnr": 17.611,
+          "ssim": 0.548,
+          "psnr_damaged": 17.611
+        },
+        "REVIVE careful": {
+          "psnr": 19.571,
+          "ssim": 0.533,
+          "psnr_damaged": 19.571
+        },
+        "REVIVE full (classical)": {
+          "psnr": 22.608,
+          "ssim": 0.595,
+          "psnr_damaged": 22.608
+        },
+        "REVIVE full (AI models)": {
+          "psnr": 23.503,
+          "ssim": 0.614,
+          "psnr_damaged": 23.503
+        }
+      }
+    }
+  }
+}

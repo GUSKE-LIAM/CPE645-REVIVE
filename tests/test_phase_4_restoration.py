@@ -103,9 +103,13 @@ def test_restore_outputs_and_decisions():
 
 
 def test_adaptive_preserves_clean_image_better_than_uniform():
+    # _smooth_image() is built with a sigma=2 Gaussian blur, which the
+    # blur-aware deconvolution correctly detects. Compare the preservation
+    # behaviour with the legacy sharpening path so the test isolates blending.
     clean = _smooth_image()
-    adaptive = restore(clean, mode="adaptive")["restored"]
-    uniform = restore(clean, mode="uniform")["restored"]
+    config = RestorationConfig(deblur_method="unsharp")
+    adaptive = restore(clean, mode="adaptive", config=config)["restored"]
+    uniform = restore(clean, mode="uniform", config=config)["restored"]
     assert psnr(clean, adaptive) > psnr(clean, uniform)
 
 

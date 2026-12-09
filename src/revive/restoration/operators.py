@@ -9,13 +9,22 @@ def estimate_noise_sigma(gray):
     return float(np.median(np.abs(residual - np.median(residual))) / 0.6745)
 
 
-def denoise(bgr, sigma=None, method="nlmeans"):
+def denoise(bgr, sigma=None, method="nlmeans", keep=0.0):
+    """Reduce grain. ``keep`` (0-1) mixes back that share of the original.
+
+    Old prints and tintypes carry texture that non-local means flattens
+    into a plastic, watercolour look; keeping some of the original grain
+    avoids it.
+    """
     if sigma is None:
         sigma = estimate_noise_sigma(cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY))
     sigma = float(np.clip(sigma, 2.0, 40.0))
     if method == "nlmeans":
-        h = 0.9 * sigma
-        return cv2.fastNlMeansDenoisingColored(bgr, None, h, h, 7, 21)
+        h = 0.75 * sigma
+        out = cv2.fastNlMeansDenoisingColored(bgr, None, h, h, 7, 21)
+        if keep > 0:
+            out = cv2.addWeighted(out, 1.0 - keep, bgr, keep, 0)
+        return out
     if method == "bilateral":
         return cv2.bilateralFilter(bgr, 7, 2.5 * sigma, 3.0)
     raise ValueError(f"Unknown denoise method: {method}")
@@ -30,8 +39,13 @@ def unsharp_mask(bgr, sigma=1.4, amount=1.2, threshold=2.0):
     return cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
 
 
+# A 20-level lift was reachable by mild blur alone on clean images; synthetic
+# fading (alpha=0.35) lifts the black point by ~69 levels, so 40 separates them.
+FADING_MIN_LIFT = 40.0
+
+
 def estimate_fading(lum, gray_level=220.0, black_ref=8.0,
-                    low_pct=1.0, min_lift=20.0):
+                    low_pct=1.0, min_lift=FADING_MIN_LIFT):
     p_low = float(np.percentile(lum, low_pct))
     lift = p_low - black_ref
     if lift < min_lift:
@@ -40,7 +54,7 @@ def estimate_fading(lum, gray_level=220.0, black_ref=8.0,
 
 
 def contrast_restore(bgr, mode="model", gray_level=220.0, black_ref=8.0,
-                     min_lift=20.0, low_pct=1.0, high_pct=99.0,
+                     min_lift=FADING_MIN_LIFT, low_pct=1.0, high_pct=99.0,
                      clahe_clip=0.0):
     lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
     lum = lab[:, :, 0].astype(np.float32)

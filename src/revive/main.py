@@ -11,13 +11,14 @@ from .damage.detection import build_damage_maps
 from .damage.severity import calculate_severity, severity_labels
 from .restoration import RestorationConfig, restore
 from .restoration.masks import load_mask
+from .grading import grade_damage
 
 
 def main():
     parser = argparse.ArgumentParser(description="REVIVE damage analysis and restoration demo")
     parser.add_argument(
         "--input",
-        default="data/original/REPLACE_WITH_IMAGE.jpg",
+        default="data/original/test_photo.jpg",
         help="Path to an input photograph."
     )
     parser.add_argument("--output", default="outputs", help="Output directory.")
@@ -33,6 +34,10 @@ def main():
                         help="Residual threshold used for the LaMa damage mask.")
     parser.add_argument("--lama-allow-large-mask", action="store_true",
                         help="Allow broad irregular regions in the LaMa mask; review carefully.")
+    parser.add_argument("--cracks", choices=["fold", "classic"], default="fold",
+                        help="Crack detector: fold-aware (real scans) or classic thin-line.")
+    parser.add_argument("--deblur", choices=["rl", "unsharp"], default="rl",
+                        help="Deblurring: Richardson-Lucy deconvolution or unsharp masking.")
     parser.add_argument("--damage-mask", default=None,
                         help="Reviewed PNG mask; white is damage and black is protected content.")
     args = parser.parse_args()
@@ -70,7 +75,9 @@ def main():
                 lama_model_path=args.lama_model,
                 lama_mask_threshold=args.lama_mask_threshold,
                 lama_allow_large_mask=args.lama_allow_large_mask,
-                protect_outside_mask=damage_mask is not None),
+                protect_outside_mask=damage_mask is not None,
+                crack_detector=args.cracks,
+                deblur_method=args.deblur),
             damage_mask=damage_mask)
         save_image(output_dir / f"restored_{args.mode}.png", result["restored"])
         save_image(output_dir / "comparison.png", np.hstack([bgr, result["restored"]]))
@@ -83,7 +90,14 @@ def main():
         with (output_dir / "decisions.json").open("w") as stream:
             json.dump(result["decisions"], stream, indent=2)
 
+    condition = grade_damage(bgr)
+    with (output_dir / "condition.json").open("w") as stream:
+        json.dump(condition, stream, indent=2)
+
     print(f"Analyzed image: {args.input}")
+    print(f"Condition: {condition['grade']}. {condition['summary']}")
+    for item in condition["categories"]:
+        print(f"  {item['name']:30s} {item['level']:9s} {item['measure']}")
     print(f"Patch count: {len(analysis['features'])}")
     print(f"Results saved to: {output_dir.resolve()}")
     print("Note: thresholds and score mappings are initial heuristics; validate them.")
