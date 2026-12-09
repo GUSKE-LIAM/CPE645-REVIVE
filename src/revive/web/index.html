@@ -1,0 +1,1185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REVIVE: photo restoration that leaves the photograph alone</title>
+<style>
+  @font-face { font-family: "Bodoni Moda"; font-weight: 400; font-style: normal; font-display: swap; src: url("/assets/fonts/bodoni-moda-latin-400-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Bodoni Moda"; font-weight: 400; font-style: italic; font-display: swap; src: url("/assets/fonts/bodoni-moda-latin-400-italic.woff2") format("woff2"); }
+  @font-face { font-family: "Bodoni Moda"; font-weight: 600; font-style: normal; font-display: swap; src: url("/assets/fonts/bodoni-moda-latin-600-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Atkinson Hyperlegible"; font-weight: 400; font-style: normal; font-display: swap; src: url("/assets/fonts/atkinson-hyperlegible-latin-400-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Atkinson Hyperlegible"; font-weight: 400; font-style: italic; font-display: swap; src: url("/assets/fonts/atkinson-hyperlegible-latin-400-italic.woff2") format("woff2"); }
+  @font-face { font-family: "Atkinson Hyperlegible"; font-weight: 700; font-style: normal; font-display: swap; src: url("/assets/fonts/atkinson-hyperlegible-latin-700-normal.woff2") format("woff2"); }
+
+  :root {
+    --mat: #E4E7E1;
+    --tissue: #F6F7F4;
+    --ink: #1E2627;
+    --silver: #8E9896;
+    --silver-soft: #C9CFCB;
+    --plum: #6B3C59;
+    --plum-deep: #522C44;
+    --plum-wash: #EDE3E8;
+    --display: "Bodoni Moda", "Didot", "Bodoni 72", Georgia, serif;
+    --body: "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --step--1: 0.875rem;
+    --step-0: 1.0625rem;
+    --step-1: 1.3rem;
+    --step-2: 1.75rem;
+    --step-3: 2.6rem;
+    --step-4: clamp(2.8rem, 6vw, 5.2rem);
+    --gutter: clamp(1.25rem, 4vw, 3.5rem);
+    --measure: 36rem;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--mat);
+    color: var(--ink);
+    font-family: var(--body);
+    font-size: var(--step-0);
+    line-height: 1.55;
+  }
+  img { display: block; max-width: 100%; }
+  a { color: var(--plum); text-underline-offset: 0.18em; }
+  a:hover { color: var(--plum-deep); }
+  :focus-visible { outline: 3px solid var(--plum); outline-offset: 3px; }
+  .wrap { max-width: 78rem; margin: 0 auto; padding: 0 var(--gutter); }
+  .visually-hidden {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap;
+  }
+
+  /* Header */
+  .site-header { padding: 1.4rem 0; }
+  .site-header .wrap { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  .wordmark {
+    font-family: var(--display); font-size: 1.6rem; font-weight: 600;
+    letter-spacing: 0.06em; color: var(--ink); text-decoration: none;
+  }
+  .nav { display: flex; gap: 1.6rem; font-size: var(--step--1); }
+  .nav a { color: var(--ink); text-decoration: none; }
+  .nav a:hover { color: var(--plum); text-decoration: underline; }
+
+  /* Buttons */
+  .button {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+    min-height: 2.9rem; padding: 0.6rem 1.25rem;
+    border: 1.5px solid var(--ink); border-radius: 2px;
+    background: transparent; color: var(--ink);
+    font: 700 var(--step--1)/1.2 var(--body); cursor: pointer; text-decoration: none;
+  }
+  .button:hover { background: var(--tissue); color: var(--ink); }
+  .button.primary { background: var(--plum); border-color: var(--plum); color: var(--tissue); }
+  .button.primary:hover { background: var(--plum-deep); border-color: var(--plum-deep); color: var(--tissue); }
+  .button[disabled] { opacity: 0.5; cursor: not-allowed; }
+
+  /* Hero */
+  .hero { padding: clamp(1.5rem, 5vw, 4rem) 0 clamp(3rem, 7vw, 6rem); }
+  .hero .wrap {
+    display: grid; gap: clamp(2rem, 5vw, 4.5rem);
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: center;
+  }
+  .hero h1 {
+    font-family: var(--display); font-weight: 400; font-size: var(--step-4);
+    line-height: 1.02; letter-spacing: -0.01em; margin: 0 0 1.5rem;
+  }
+  .hero h1 span { display: block; }
+  .hero h1 span + span { font-style: italic; padding-left: 0.6em; }
+  .lede { max-width: 30rem; margin: 0 0 2rem; font-size: var(--step-1); line-height: 1.5; }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.8rem; }
+
+  /* The mounted print */
+  .mount {
+    margin: 0;
+    background: var(--tissue);
+    padding: clamp(1rem, 3.2vw, 2.6rem) clamp(1rem, 3.2vw, 2.6rem) clamp(1.2rem, 3.6vw, 2.8rem);
+    box-shadow: 0 1px 0 var(--silver-soft), 0 18px 40px -24px rgba(30, 38, 39, 0.45);
+  }
+  .mount-window { padding: 6px; box-shadow: inset 0 0 0 1px var(--silver-soft); background: var(--mat); }
+  .mount figcaption {
+    margin-top: 1.1rem; font-family: var(--display); font-style: italic;
+    font-size: var(--step--1); color: #4E5857; max-width: 34rem;
+  }
+
+  /* Compare slider */
+  .compare { position: relative; overflow: hidden; background: var(--silver-soft); user-select: none; --pos: 50%; }
+  .compare img { width: 100%; height: auto; }
+  .compare .after { position: absolute; inset: 0; height: 100%; object-fit: cover; clip-path: inset(0 0 0 var(--pos)); }
+  .compare .handle {
+    position: absolute; top: 0; bottom: 0; left: var(--pos); width: 2px;
+    background: var(--tissue); transform: translateX(-1px); pointer-events: none;
+    box-shadow: 0 0 0 1px rgba(30, 38, 39, 0.25);
+  }
+  .compare .handle::after {
+    content: ""; position: absolute; top: 50%; left: 50%; width: 2.4rem; height: 2.4rem;
+    transform: translate(-50%, -50%); border-radius: 50%;
+    background: var(--tissue); border: 2px solid var(--plum);
+    background-image:
+      linear-gradient(var(--plum), var(--plum)), linear-gradient(var(--plum), var(--plum));
+    background-size: 2px 0.8rem, 2px 0.8rem; background-repeat: no-repeat;
+    background-position: calc(50% - 4px) 50%, calc(50% + 4px) 50%;
+  }
+  .compare input[type="range"] {
+    position: absolute; inset: 0; width: 100%; height: 100%; margin: 0;
+    opacity: 0; cursor: ew-resize;
+  }
+  .compare input[type="range"]:focus-visible + .handle::after { outline: 3px solid var(--plum); outline-offset: 3px; }
+  .compare .tag {
+    position: absolute; bottom: 0.6rem; padding: 0.15rem 0.5rem;
+    background: rgba(246, 247, 244, 0.9); font-size: 0.8rem; pointer-events: none;
+  }
+  .compare .tag.before { left: 0.6rem; }
+  .compare .tag.after-tag { right: 0.6rem; }
+  .placeholder {
+    aspect-ratio: 3 / 2; display: grid; place-items: center;
+    color: #4E5857; font-style: italic; font-family: var(--display);
+  }
+
+  /* Sections */
+  .section { padding: clamp(3rem, 7vw, 5.5rem) 0; }
+  .section-title {
+    font-family: var(--display); font-weight: 400; font-size: var(--step-3);
+    line-height: 1.1; margin: 0 0 0.8rem;
+  }
+  .section-intro { max-width: var(--measure); margin: 0 0 2.5rem; }
+  .how { background: var(--tissue); }
+
+  .steps {
+    list-style: none; margin: 0; padding: 0;
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2rem;
+    counter-reset: step;
+  }
+  .steps li { counter-increment: step; border-top: 1.5px solid var(--ink); padding-top: 1rem; display: flex; flex-direction: column; }
+  .steps li img { margin-top: auto; }
+  .steps h3 {
+    font-family: var(--display); font-weight: 600; font-size: var(--step-1);
+    margin: 0 0 0.5rem; line-height: 1.2;
+  }
+  .steps h3::before {
+    content: counter(step); display: block; font-family: var(--display); font-weight: 400;
+    font-size: var(--step-3); line-height: 1; color: var(--plum); margin-bottom: 0.6rem;
+  }
+  .steps p { margin: 0 0 1rem; font-size: var(--step--1); max-width: 22rem; }
+  .steps img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; background: var(--mat); box-shadow: 0 0 0 1px var(--silver-soft); }
+
+  /* Workspace */
+  .dropzone {
+    display: grid; place-items: center; text-align: center; gap: 0.4rem;
+    min-height: 13rem; padding: 2rem;
+    border: 1.5px dashed var(--silver); background: var(--tissue); cursor: pointer;
+  }
+  .dropzone:hover, .dropzone.dragging { border-color: var(--plum); background: var(--plum-wash); }
+  .dropzone strong { font-family: var(--display); font-weight: 400; font-size: var(--step-2); }
+  .dropzone small { color: #4E5857; font-size: var(--step--1); }
+  .dropzone input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+
+  .settings { margin: 1.2rem 0 0; }
+  .settings summary { cursor: pointer; font-weight: 700; font-size: var(--step--1); }
+  .settings-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+    gap: 1.2rem 2rem; padding: 1.2rem 0 0;
+  }
+  .settings fieldset { border: 0; margin: 0; padding: 0; }
+  .settings legend { font-weight: 700; font-size: var(--step--1); margin-bottom: 0.4rem; }
+  .settings label { display: flex; align-items: center; gap: 0.5rem; font-size: var(--step--1); padding: 0.15rem 0; }
+  .settings select {
+    width: 100%; font: inherit; font-size: var(--step--1); padding: 0.45rem;
+    border: 1.5px solid var(--silver); background: var(--tissue); color: var(--ink); border-radius: 2px;
+  }
+  input[type="checkbox"], input[type="radio"] { accent-color: var(--plum); width: 1.05rem; height: 1.05rem; }
+
+  .status { margin: 1.5rem 0 0; min-height: 1.5rem; font-size: var(--step--1); }
+  .loading { margin-top: 1.5rem; padding: clamp(1.2rem, 3vw, 2rem); background: var(--tissue);
+    display: grid; grid-template-columns: minmax(6rem, 9rem) 1fr; gap: 1.5rem; align-items: center; }
+  .loading[hidden] { display: none; }
+  .loading img { width: 100%; max-height: 11rem; object-fit: contain; filter: grayscale(1); background: var(--mat); }
+  .loading h3 { font-family: var(--display); font-weight: 400; font-size: var(--step-2); margin: 0 0 0.3rem; }
+  .loading .stage { margin: 0 0 0.9rem; font-size: var(--step--1); }
+  .progress { height: 0.7rem; background: var(--silver-soft); overflow: hidden; }
+  .progress i { display: block; height: 100%; width: 0; background: var(--plum); transition: width 0.6s ease; }
+  .loading .time { margin: 0.55rem 0 0; font-size: 0.8rem; color: #4E5857; }
+  @media (prefers-reduced-motion: reduce) { .progress i { transition: none; } }
+  @media (max-width: 560px) { .loading { grid-template-columns: 1fr; } }
+  .limit { margin-top: 0.6rem !important; padding: 0.6rem 0.8rem; border-left: 3px solid var(--plum); background: var(--plum-wash); font-size: var(--step--1); }
+  .status.error { color: #8A1F2D; font-weight: 700; }
+
+  .condition { display: none; margin-top: 2rem; padding: clamp(1.2rem, 3vw, 2rem); background: var(--tissue); }
+  .condition.ready { display: block; }
+  .condition-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 1.5rem; margin-bottom: 1.4rem; }
+  .condition h3 { font-family: var(--display); font-weight: 400; font-size: var(--step-3); line-height: 1; margin: 0; }
+  .condition h3 em { font-style: italic; color: var(--plum); }
+  .condition-head p { margin: 0; max-width: 40rem; }
+  .families { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem 2.5rem; }
+  .families h4 { font-family: var(--display); font-weight: 600; font-size: var(--step-1); margin: 0 0 0.5rem; padding-bottom: 0.4rem; border-bottom: 1.5px solid var(--ink); }
+  .families ul { list-style: none; margin: 0; padding: 0; }
+  .families li { padding: 0.55rem 0; border-bottom: 1px solid var(--silver-soft); }
+  .families .row { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; font-size: var(--step--1); font-weight: 700; }
+  .meter { display: inline-flex; align-items: center; gap: 3px; font-weight: 400; color: #4E5857; }
+  .meter i { width: 0.9rem; height: 0.45rem; background: var(--silver-soft); }
+  .meter i.on { background: var(--plum); }
+  .meter span { margin-left: 0.45rem; min-width: 4.6rem; }
+  .families p { margin: 0.2rem 0 0; font-size: 0.8rem; color: #4E5857; }
+  .families p.fix { color: var(--plum-deep); }
+  .condition details { margin-top: 1.2rem; font-size: var(--step--1); }
+  .condition details summary { cursor: pointer; font-weight: 700; }
+  .condition details p { max-width: 46rem; margin: 0.6rem 0 0; }
+  @media (max-width: 960px) { .families { grid-template-columns: 1fr; } }
+  .result { display: none; margin-top: 2rem; }
+  .result.ready {
+    display: grid; grid-template-columns: minmax(0, 8fr) minmax(16rem, 4fr); gap: 2.5rem; align-items: start;
+  }
+  .tabs { display: flex; gap: 0; border-bottom: 1.5px solid var(--ink); margin-bottom: 1rem; flex-wrap: wrap; }
+  .tabs button {
+    font: 700 var(--step--1)/1 var(--body); padding: 0.85rem 1.1rem; background: none; border: 0;
+    color: #4E5857; cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -1.5px;
+  }
+  .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--plum); }
+  .panel[hidden] { display: none; }
+
+  .editor-stage { position: relative; background: var(--silver-soft); touch-action: none; }
+  .editor-stage img { width: 100%; height: auto; }
+  .editor-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.6; cursor: crosshair; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; margin: 0 0 0.9rem; }
+  .segmented { display: inline-flex; border: 1.5px solid var(--ink); border-radius: 2px; }
+  .segmented button {
+    font: 700 var(--step--1)/1 var(--body); padding: 0.6rem 0.9rem; border: 0;
+    background: transparent; color: var(--ink); cursor: pointer;
+  }
+  .segmented button[aria-pressed="true"] { background: var(--ink); color: var(--tissue); }
+  .toolbar label { display: inline-flex; align-items: center; gap: 0.5rem; font-size: var(--step--1); }
+  .toolbar input[type="range"] { accent-color: var(--plum); width: 8rem; }
+  .hint { font-size: var(--step--1); color: #4E5857; margin: 0.8rem 0 0; max-width: var(--measure); }
+
+  .report h3 { font-family: var(--display); font-weight: 400; font-size: var(--step-2); margin: 0 0 1rem; line-height: 1.15; }
+  .decisions { list-style: none; margin: 0 0 1.8rem; padding: 0; }
+  .decisions li { padding: 0.8rem 0; border-top: 1px solid var(--silver-soft); }
+  .decisions li:last-child { border-bottom: 1px solid var(--silver-soft); }
+  .decisions .name { font-weight: 700; display: flex; justify-content: space-between; gap: 1rem; }
+  .decisions .state { font-weight: 400; font-size: var(--step--1); color: #4E5857; }
+  .decisions .state.applied { color: var(--plum); font-weight: 700; }
+  .decisions p { margin: 0.2rem 0 0; font-size: var(--step--1); color: #3A4443; }
+  .downloads { display: grid; gap: 0.6rem; }
+  .summary-line { font-size: var(--step--1); margin: -0.4rem 0 1.2rem; color: #3A4443; }
+
+  .finishing { margin: 0 0 1.8rem; padding: 1.2rem 1.2rem 1rem; background: var(--tissue); }
+  .finishing h4 { font-family: var(--display); font-weight: 600; font-size: var(--step-1); margin: 0 0 0.3rem; }
+  .finishing > p { font-size: var(--step--1); color: #4E5857; margin: 0 0 1rem; }
+  .finishing label { display: grid; gap: 0.25rem; font-size: var(--step--1); margin-bottom: 0.85rem; }
+  .finishing label.check { display: flex; align-items: center; gap: 0.5rem; }
+  .finishing .row { display: flex; justify-content: space-between; }
+  .finishing output { color: #4E5857; font-variant-numeric: tabular-nums; }
+  .finishing input[type="range"] { width: 100%; accent-color: var(--plum); }
+  .finishing select {
+    font: inherit; font-size: var(--step--1); padding: 0.45rem; width: 100%;
+    border: 1.5px solid var(--silver); background: var(--mat); color: var(--ink); border-radius: 2px;
+  }
+  .finishing fieldset { border: 0; margin: 0; padding: 0; }
+  .finishing fieldset:disabled { opacity: 0.45; }
+  #changed-img { width: 100%; height: auto; box-shadow: 0 0 0 1px var(--silver-soft); }
+  .filters { margin-top: 1.6rem; }
+  .filters h4 { font-family: var(--display); font-weight: 600; font-size: var(--step-1); margin: 0 0 0.7rem; }
+  .filter-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.8rem; }
+  .filter-grid button {
+    display: grid; gap: 0.35rem; padding: 0; border: 0; background: none; cursor: pointer;
+    font: var(--step--1)/1.2 var(--body); color: var(--ink); text-align: left;
+  }
+  .filter-grid img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; box-shadow: 0 0 0 1px var(--silver-soft); }
+  .filter-grid button[aria-pressed="true"] img { box-shadow: 0 0 0 3px var(--plum); }
+  .filter-grid button[aria-pressed="true"] span { font-weight: 700; color: var(--plum); }
+  .filter-grid button:focus-visible { outline: none; }
+  .filter-grid button:focus-visible img { outline: 3px solid var(--plum); outline-offset: 3px; }
+  .slider-note { font-size: 0.8rem; color: #4E5857; margin: -0.4rem 0 0.8rem; }
+  .models-banner { margin: 0 0 1.2rem; padding: 1rem 1.2rem; background: var(--plum-wash); border-left: 4px solid var(--plum); font-size: var(--step--1); max-width: 52rem; }
+  .models-banner code { font-size: 0.85em; }
+  .models-banner p { margin: 0.6rem 0 0; }
+  .level-line { margin: 0.2rem 0 0; font-size: var(--step--1); color: #3A4443; max-width: 40rem; }
+  .measures { margin: 0 0 1.8rem; }
+  .measures h4 { font-family: var(--display); font-weight: 600; font-size: var(--step-1); margin: 0 0 0.5rem; }
+  .measures table { width: 100%; border-collapse: collapse; font-size: var(--step--1); font-variant-numeric: tabular-nums; }
+  .measures th, .measures td { text-align: right; padding: 0.4rem 0; border-bottom: 1px solid var(--silver-soft); }
+  .measures th:first-child, .measures td:first-child { text-align: left; }
+  .measures thead th { font-weight: 700; border-bottom: 1.5px solid var(--ink); }
+  .measures td.better { color: var(--plum); font-weight: 700; }
+  .measures p { font-size: 0.8rem; color: #4E5857; margin: 0.6rem 0 0; }
+  .full-offer { margin: 0 0 1.4rem; padding: 1rem 1.1rem; background: var(--plum-wash); }
+  .full-offer p { margin: 0 0 0.8rem; font-size: var(--step--1); }
+  .snap { display: inline-flex; align-items: center; gap: 0.5rem; font-size: var(--step--1); }
+  .diff-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem 3rem; }
+  .diff-grid h3 { font-family: var(--display); font-weight: 600; font-size: var(--step-1); margin: 0 0 0.5rem; padding-top: 0.9rem; border-top: 1.5px solid var(--ink); }
+  .diff-grid p { margin: 0 0 0.8rem; max-width: 34rem; font-size: var(--step--1); }
+  .defs { margin: 0; font-size: var(--step--1); }
+  .defs dt { font-weight: 700; margin-top: 0.6rem; }
+  .defs dd { margin: 0.1rem 0 0; color: #3A4443; max-width: 32rem; }
+  .bench { margin-top: 1rem; }
+  .bench h4 { font-size: var(--step--1); margin: 1rem 0 0.3rem; }
+  .bench table { width: 100%; border-collapse: collapse; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+  .bench th, .bench td { padding: 0.35rem 0.4rem; text-align: right; border-bottom: 1px solid var(--silver-soft); }
+  .bench th:first-child, .bench td:first-child { text-align: left; }
+  .bench thead th { border-bottom: 1.5px solid var(--ink); }
+  .bench td.best { color: var(--plum); font-weight: 700; }
+  .bench p { font-size: 0.8rem; color: #4E5857; }
+  @media (max-width: 960px) { .diff-grid { grid-template-columns: 1fr; } }
+  .maps { margin-top: 3rem; }
+  .maps summary { cursor: pointer; }
+  .maps summary h3 { display: inline; font-family: var(--display); font-weight: 400; font-size: var(--step-2); margin: 0; }
+  .maps details p { margin: 0.6rem 0 1.4rem; font-size: var(--step--1); max-width: var(--measure); }
+  .map-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1rem; }
+  .map-grid figure { margin: 0; }
+  .map-grid img { box-shadow: 0 0 0 1px var(--silver-soft); }
+  .map-grid figcaption { font-size: var(--step--1); margin-top: 0.4rem; }
+  .legend { display: flex; align-items: center; gap: 0.6rem; font-size: 0.8rem; margin-top: 1rem; color: #4E5857; }
+  .legend span.bar { width: 9rem; height: 0.55rem; background: linear-gradient(90deg, #E4E7E1, #6B3C59, #1E2627); }
+
+  .site-footer { padding: 2.5rem 0 3rem; font-size: var(--step--1); color: #3A4443; }
+  .site-footer .wrap { border-top: 1.5px solid var(--ink); padding-top: 1.4rem; display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  .site-footer p { margin: 0; max-width: 40rem; }
+
+  @media (max-width: 960px) {
+    .hero .wrap, .result.ready { grid-template-columns: 1fr; }
+    .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .map-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 560px) {
+    .steps, .map-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .nav { gap: 1rem; }
+    .hero h1 span + span { padding-left: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <a class="wordmark" href="#top">REVIVE</a>
+    <nav class="nav" aria-label="Main">
+      <a href="#how">How it works</a>
+      <a href="#different">What's different</a>
+      <a href="#measure">How we measure</a>
+      <a href="#restore">Restore a photo</a>
+      <a href="https://github.com/GUSKE-LIAM/CPE645-REVIVE" target="_blank" rel="noopener">Source code</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="wrap">
+      <div>
+        <h1 id="hero-title"><span>Repair the damage.</span><span>Keep the photograph.</span></h1>
+        <p class="lede">REVIVE restores old black-and-white photographs. It maps cracks, tears, fading and blur first, then lets repair, including AI models, act only where the damage is, and shows you every change it made.</p>
+        <div class="actions">
+          <a class="button primary" href="#restore" id="hero-cta">Restore a photo</a>
+          <a class="button" href="#different">What's different</a>
+        </div>
+      </div>
+      <figure class="mount">
+        <div class="mount-window">
+          <div class="compare" id="hero-compare">
+            <div class="placeholder">Restoring the sample portrait…</div>
+          </div>
+        </div>
+        <figcaption>Sample portrait from the project repository. Drag across the print to compare. Fold cracks are repaired and the face, hair and lace are left as they were, then a light finish adds depth.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section how" id="how" aria-labelledby="how-title">
+    <div class="wrap">
+      <h2 class="section-title" id="how-title">How it works</h2>
+      <p class="section-intro">Most restoration tools filter the whole picture the same way. REVIVE works out where each kind of damage is first, then decides how hard to repair each region.</p>
+      <ol class="steps">
+        <li>
+          <h3>Map the damage</h3>
+          <p>Every patch of the photo is scored for noise, blur, fading and scratches.</p>
+          <img id="step-map" alt="Overall damage map of the sample portrait">
+        </li>
+        <li>
+          <h3>Trace the folds</h3>
+          <p>Cracks are followed along their fold lines, so a crease seen in the background is traced across the face too.</p>
+          <img id="step-mask" alt="Crack mask found on the sample portrait">
+        </li>
+        <li>
+          <h3>Repair and check</h3>
+          <p>Cracks are filled in, grain is reduced and blur is measured and reversed. A repair that adds noise is softened or dropped.</p>
+          <img id="step-after" alt="Restored sample portrait">
+        </li>
+        <li>
+          <h3>Protect the rest</h3>
+          <p>Soft masks blend each repair into the original, so regions without damage stay as they were.</p>
+          <img id="step-changed" alt="Map of which pixels REVIVE changed">
+        </li>
+      </ol>
+    </div>
+  </section>
+
+
+  <section class="section" id="different" aria-labelledby="different-title">
+    <div class="wrap">
+      <h2 class="section-title" id="different-title">What's different</h2>
+      <p class="section-intro">Most restoration apps run one network over the entire photo and return whatever it produces, including invented detail in places that weren't damaged. REVIVE treats restoration as a decision about where to act.</p>
+      <div class="diff-grid">
+        <div>
+          <h3>Damage decides where AI is allowed</h3>
+          <p>Interpretable detectors map cracks, folds, tears and peeled emulsion first. The inpainting model only fills inside that map, and the face model only touches detected faces. Every other pixel comes from the original scan, so REVIVE can measure that it left the rest alone.</p>
+        </div>
+        <div>
+          <h3>Cracks are found by how they form</h3>
+          <p>A fold cracks the print along a long straight line and exposes neutral paper, and the picture continues unchanged on both sides of it. REVIVE uses those physical facts (fold lines, a paper check, a two-sided check) instead of treating every bright line as damage.</p>
+        </div>
+        <div>
+          <h3>Each photo gets the treatment its level needs</h3>
+          <p>A condition grade sets the repair. A faded or grainy photo with no cracks or tears gets tone and grain care only, never the AI models. Worn photos get their confirmed cracks filled; damaged photos get a wider repair and rebuilt faces.</p>
+        </div>
+        <div>
+          <h3>The scene is read before anything is filled</h3>
+          <p>A segmentation model finds the people. On them, a mark has to look like a real paper crack before it is filled, so folds of fabric, prints and lace stay. Flowers, white shirts and other bright details are protected, and REVIVE puts the original fine texture back after reducing grain.</p>
+        </div>
+        <div>
+          <h3>Repairs are checked before they're kept</h3>
+          <p>Deblurring is undone if it raises grain. After filling, REVIVE looks again inside the repaired areas and along tear edges, and refills anything that still looks damaged.</p>
+        </div>
+        <div>
+          <h3>You can see and correct every decision</h3>
+          <p>A condition grade before repair, a list of what was changed and why, before-and-after measurements, and a repair mask you can paint and re-run. Restoration accuracy and finishing filters are kept separate.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section how" id="measure" aria-labelledby="measure-title">
+    <div class="wrap">
+      <h2 class="section-title" id="measure-title">How we measure</h2>
+      <p class="section-intro">A real damaged photo has no clean original to compare with, so REVIVE reports two kinds of numbers.</p>
+      <div class="diff-grid two">
+        <div>
+          <h3>On your photo: before and after</h3>
+          <dl class="defs">
+            <dt>Cracks</dt><dd>Share of the image REVIVE's crack detector still finds.</dd>
+            <dt>Missing pieces</dt><dd>Share of bare paper: bright, flat, colourless areas.</dd>
+            <dt>Blur</dt><dd>Gaussian blur estimated from how much edges weaken when blurred again (Zhuo and Sim, 2011). Below 0.8 px is sharp.</dd>
+            <dt>Fine detail</dt><dd>Variance of the Laplacian (fine detail and edge energy), measured where REVIVE found no damage, so removing harsh crack edges doesn't count as lost detail.</dd>
+            <dt>Grain</dt><dd>Noise estimated from the median absolute deviation of fine detail, in grey levels.</dd>
+            <dt>Tonal range</dt><dd>Distance between the darkest and lightest 0.5% of pixels in undamaged areas.</dd>
+            <dt>Changed outside repairs</dt><dd>Pixels that changed outside the repair mask and rebuilt faces. Lower means the photo was respected.</dd>
+          </dl>
+        </div>
+        <div>
+          <h3>Against clean originals: the benchmark</h3>
+          <p>Clean black-and-white photos are damaged in known ways, restored, and compared with the original. <strong>PSNR</strong> (peak signal-to-noise ratio, in dB) measures pixel accuracy; higher is better. <strong>SSIM</strong> (structural similarity, 0 to 1) measures whether shapes and textures match. Both are reported for the damaged pixels and for pixels more than 5 px from any damage.</p>
+          <div id="benchmark"><p class="hint">Loading the benchmark…</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="restore" aria-labelledby="restore-title">
+    <div class="wrap">
+      <h2 class="section-title" id="restore-title">Restore a photo</h2>
+      <p class="section-intro">Scans work best. Your photo is processed on this computer and is not uploaded anywhere.</p>
+
+      <div class="models-banner" id="models-banner" hidden>
+        <strong>The AI models aren't installed.</strong> REVIVE will use classical repair only, which can't rebuild tears or faces. To install them, stop REVIVE in the terminal and run <code>python -m src.revive.download_models</code> (about 1.1 GB), then start REVIVE again.
+        <p id="models-why" hidden></p>
+      </div>
+      <label class="dropzone" id="dropzone">
+        <input type="file" id="file" accept="image/*">
+        <strong>Drop a scanned photo here</strong>
+        <span>or <u>choose a file</u></span>
+        <small>JPG, PNG, TIFF or WebP, up to 25 MB</small>
+      </label>
+
+      <details class="settings">
+        <summary>Repair settings</summary>
+        <div class="settings-grid">
+          <fieldset>
+            <legend>How much to repair</legend>
+            <label><input type="radio" name="repair" value="auto" checked> Auto: the damage level decides</label>
+            <label><input type="radio" name="repair" value="careful"> Careful: classical repair only, no AI</label>
+            <label><input type="radio" name="repair" value="full"> Full: strongest AI repair</label>
+          </fieldset>
+          <fieldset>
+            <legend>Repairs to run</legend>
+            <label><input type="checkbox" name="scratches" checked> Cracks and scratches</label>
+            <label><input type="checkbox" name="noise" checked> Grain and noise</label>
+            <label><input type="checkbox" name="fading" checked> Fading</label>
+            <label><input type="checkbox" name="blur" checked> Blur</label>
+          </fieldset>
+          <fieldset>
+            <legend>Crack finder</legend>
+            <select name="cracks" aria-label="Crack finder">
+              <option value="fold">Fold-aware (real scans)</option>
+              <option value="classic">Thin lines only</option>
+            </select>
+          </fieldset>
+          <fieldset>
+            <legend>Blur repair</legend>
+            <select name="deblur" aria-label="Blur repair">
+              <option value="rl">Measure and reverse the blur</option>
+              <option value="unsharp">Gentle sharpening</option>
+            </select>
+          </fieldset>
+          <fieldset>
+            <legend>Where to repair</legend>
+            <label><input type="radio" name="mode" value="adaptive" checked> Only damaged regions</label>
+            <label><input type="radio" name="mode" value="uniform"> Whole photo</label>
+          </fieldset>
+        </div>
+      </details>
+
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+
+      <div class="loading" id="loading" hidden>
+        <img id="loading-img" alt="">
+        <div>
+          <h3 id="loading-title">Restoring your photo</h3>
+          <p class="stage" id="loading-stage">Starting</p>
+          <div class="progress" role="progressbar" aria-labelledby="loading-title" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="loading-bar"><i></i></div>
+          <p class="time" id="loading-time"></p>
+        </div>
+      </div>
+
+      <section class="condition" id="condition" aria-labelledby="condition-title">
+        <div class="condition-head">
+          <h3 id="condition-title">Level <span id="level-num"></span>: <em id="grade"></em></h3>
+          <div>
+            <p id="condition-summary"></p>
+            <p class="level-line" id="level-line"></p>
+            <p class="limit" id="level-limit" hidden></p>
+          </div>
+        </div>
+        <div class="families" id="families"></div>
+        <details>
+          <summary>How REVIVE grades damage</summary>
+          <p>The categories follow how photograph conservators describe damage: light and chemical aging (fading, yellowing, stains and foxing), physical damage (cracks, folds, tears and missing pieces), plus image quality from the scan (blur and grain). They draw on the defect taxonomy of Ardizzone et al. (ICDAR 2009), NEDCC's guidance on evaluating photograph collections, and the Library of Congress guide to light damage.</p>
+          <p>The damage level goes from aging to losses. Level 1, Aged: fading, yellowing, grain or a few spots. Level 2, Worn: scratches, fine cracks, a crease, stains or heavy aging, with nothing missing. Level 3, Damaged: crack networks, folds through the subject, peeling emulsion or small losses. Level 4, Severely damaged: tears or missing pieces through the subject. In Auto mode the level sets how strongly REVIVE repairs, so lightly aged photos are never rebuilt by AI.</p>
+          <p>Grades are measured from the scan with transparent heuristics, not by a conservator. Thin bright details such as whiskers or tripod legs can read as cracks, warm-toned photos can read as yellowed, and pictures with no true black can read as faded. Mould, insect damage and silver mirroring need the physical print and aren't graded.</p>
+        </details>
+      </section>
+
+      <div class="result" id="result">
+        <div>
+          <div class="tabs" role="tablist" aria-label="Result views">
+            <button role="tab" id="tab-compare" aria-controls="panel-compare" aria-selected="true">Compare</button>
+            <button role="tab" id="tab-mask" aria-controls="panel-mask" aria-selected="false" tabindex="-1">Edit repair mask</button>
+            <button role="tab" id="tab-changed" aria-controls="panel-changed" aria-selected="false" tabindex="-1">What changed</button>
+          </div>
+          <div class="panel" id="panel-compare" role="tabpanel" aria-labelledby="tab-compare">
+            <div class="compare" id="result-compare"></div>
+          </div>
+          <div class="panel" id="panel-mask" role="tabpanel" aria-labelledby="tab-mask" hidden>
+            <div class="toolbar">
+              <div class="segmented" role="group" aria-label="Brush">
+                <button type="button" id="tool-paint" aria-pressed="true">Mark damage</button>
+                <button type="button" id="tool-erase" aria-pressed="false">Unmark</button>
+              </div>
+              <label>Brush size <input type="range" id="brush" min="3" max="60" value="12"></label>
+              <button type="button" class="button" id="undo">Undo</button>
+              <button type="button" class="button" id="clear">Clear mask</button>
+              <label class="snap"><input type="checkbox" id="snap" checked> Fill only the cracks under my strokes</label>
+              <button type="button" class="button primary" id="repair-mask">Repair with this mask</button>
+            </div>
+            <div class="editor-stage" id="editor">
+              <img id="editor-img" alt="Original photo under the repair mask">
+              <canvas id="mask-canvas" aria-label="Repair mask. Purple areas will be filled in."></canvas>
+            </div>
+            <p class="hint">Paint loosely over damaged areas. With <em>Fill only the cracks under my strokes</em> on, REVIVE fills just the crack pixels inside the purple and keeps the face and texture underneath. Turn it off for tears and missing pieces that should be filled completely. Large missing areas over faces can't be recovered reliably, because the original detail is gone.</p>
+          </div>
+          <div class="panel" id="panel-changed" role="tabpanel" aria-labelledby="tab-changed" hidden>
+            <img id="changed-img" alt="Map of how much each pixel changed. Darker means a bigger change.">
+            <p class="hint">Darker areas changed more. Light areas are untouched, which is what REVIVE aims for wherever there is no damage.</p>
+          </div>
+          <section class="filters" aria-labelledby="filters-title">
+            <h4 id="filters-title">Filters</h4>
+            <div class="filter-grid" id="filter-grid" role="group" aria-labelledby="filters-title"></div>
+          </section>
+        </div>
+
+        <aside class="report" aria-labelledby="report-title">
+          <h3 id="report-title">What REVIVE did</h3>
+          <p class="summary-line" id="summary-line"></p>
+          <div class="full-offer" id="full-offer" hidden>
+            <p>This photo is level 2 or worse. AI repair fills tears and cracks with the LaMa model and rebuilds damaged faces with CodeFormer. It takes 1 to 2 minutes.</p>
+            <button type="button" class="button primary" id="run-full">Run full repair</button>
+          </div>
+          <ul class="decisions" id="decisions"></ul>
+          <section class="measures" aria-labelledby="measures-title">
+            <h4 id="measures-title">Measured on this photo</h4>
+            <table>
+              <thead><tr><th scope="col">Measure</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+              <tbody id="measures-body"></tbody>
+            </table>
+            <p id="measures-note"></p>
+          </section>
+          <section class="finishing" aria-labelledby="finish-title">
+            <h4 id="finish-title">Finishing</h4>
+            <p>Adjusts the look of the restored photo. Finishing is kept separate from restoration and isn't counted in the accuracy scores.</p>
+            <label class="check"><input type="checkbox" id="f-on" checked> Apply finishing</label>
+            <fieldset id="f-controls">
+              <label class="check"><input type="checkbox" id="f-tone" checked> Auto tone (deep blacks, clean whites)</label>
+              <label><span class="row">Clarity <output id="o-clarity">35</output></span>
+                <input type="range" id="f-clarity" min="0" max="100" value="35"></label>
+              <label><span class="row"><span id="colour-label">Tint strength</span> <output id="o-colour">0</output></span>
+                <input type="range" id="f-colour" min="-100" max="100" value="0" aria-describedby="colour-note"></label>
+              <p class="slider-note" id="colour-note"></p>
+            </fieldset>
+          </section>
+          <div class="downloads">
+            <a class="button primary" id="dl-photo" download="revive-restored.png">Download restored photo</a>
+            <a class="button" id="dl-mask" download="revive-repair-mask.png">Download repair mask</a>
+            <a class="button" id="dl-report" download="revive-report.json">Download report</a>
+          </div>
+        </aside>
+      </div>
+
+      <div class="maps" id="maps" hidden>
+        <details>
+          <summary><h3>Damage maps</h3></summary>
+          <p>Where REVIVE found each kind of damage before repairing. These maps decide how strongly each repair is applied.</p>
+          <div class="map-grid" id="map-grid"></div>
+          <div class="legend"><span>None</span><span class="bar" aria-hidden="true"></span><span>Severe</span></div>
+        </details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>REVIVE is a CPE 645 research project at Stevens Institute of Technology by Liam Guske, Titir Talukder and Michael Mark.</p>
+    <a href="https://github.com/GUSKE-LIAM/CPE645-REVIVE" target="_blank" rel="noopener">Source code on GitHub</a>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const PLUM = [107, 60, 89];
+
+  function buildCompare(container, before, after, label) {
+    container.innerHTML = `
+      <img class="before" alt="${label}, before restoration" src="${before}">
+      <img class="after" alt="${label}, after restoration" src="${after}">
+      <input type="range" min="0" max="100" value="50" step="0.5" aria-label="Comparison position: left shows before, right shows after">
+      <span class="handle" aria-hidden="true"></span>
+      <span class="tag before">Before</span><span class="tag after-tag">After</span>`;
+    const range = container.querySelector("input");
+    const set = (v) => container.style.setProperty("--pos", v + "%");
+    range.addEventListener("input", () => set(range.value));
+    set(50);
+    return { range, set };
+  }
+
+  // ---------- hero sample (one orchestrated reveal)
+  fetch("/api/sample").then(r => r.json()).then(data => {
+    if (data.error) { $("#hero-compare .placeholder").textContent = data.error; return; }
+    const cmp = buildCompare($("#hero-compare"), data.before, data.finished || data.after, "Sample portrait");
+    $("#step-map").src = data.maps.overall;
+    $("#step-mask").src = data.mask_view;
+    $("#step-after").src = data.after;
+    $("#step-changed").src = data.changed;
+    if (!reduceMotion) {
+      const start = performance.now();
+      const run = (t) => {
+        const k = Math.min(1, (t - start) / 1400);
+        const eased = 1 - Math.pow(1 - k, 3);
+        const v = 100 - 50 * eased;
+        cmp.set(v); cmp.range.value = v;
+        if (k < 1) requestAnimationFrame(run);
+      };
+      cmp.set(100); requestAnimationFrame(run);
+    }
+  }).catch(() => {
+    $("#hero-compare .placeholder").textContent = "The sample couldn't load. Is the REVIVE server still running?";
+  });
+
+  // ---------- model status
+  let modelsReady = true;
+  fetch("/api/status").then(r => r.json()).then(st => {
+    modelsReady = Boolean(st.models && st.models.lama);
+    $("#models-banner").hidden = modelsReady;
+    const d = st.diagnosis;
+    if (!modelsReady && d) {
+      const esc = t => String(t).replace(/[&<>]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;"}[c]));
+      let why = "";
+      if (!d.runtime) {
+        why = `What's wrong: <strong>onnxruntime isn't installed</strong> in the Python running REVIVE (<code>${esc(d.python)}</code>). Run <code>${esc(d.python)} -m pip install onnxruntime</code>, then restart REVIVE.`;
+      } else if (d.missing.length) {
+        why = `What's wrong: these files aren't in <code>${esc(d.models_dir)}</code>: ${d.missing.map(m => `<code>${esc(m)}</code>`).join(", ")}.`;
+        if (d.partial.length) why += " A download was interrupted; run the download command again.";
+      }
+      if (why) { $("#models-why").innerHTML = why; $("#models-why").hidden = false; }
+    }
+  }).catch(() => {});
+
+  // ---------- benchmark table
+  fetch("/api/benchmark").then(r => r.json()).then(b => {
+    const box = $("#benchmark");
+    if (b.error) { box.innerHTML = `<p class="hint">${b.error}</p>`; return; }
+    let html = '<div class="bench">';
+    for (const block of Object.values(b.results)) {
+      const names = Object.keys(block.methods);
+      const cols = [["psnr", "PSNR"], ["ssim", "SSIM"], ["psnr_damaged", "PSNR damaged"], ["psnr_undamaged", "PSNR undamaged"]]
+        .filter(([k]) => names.some(n => block.methods[n][k] !== undefined));
+      const best = {};
+      for (const [k] of cols) best[k] = Math.max(...names.filter(n => n !== "Damaged input").map(n => block.methods[n][k] ?? -1));
+      html += `<h4>${block.label}</h4><table><thead><tr><th scope="col">Method</th>${cols.map(c => `<th scope="col">${c[1]}</th>`).join("")}</tr></thead><tbody>`;
+      for (const n of names) {
+        html += `<tr><td>${n}</td>` + cols.map(([k]) => {
+          const v = block.methods[n][k];
+          if (v === undefined) return "<td></td>";
+          const shown = v >= 99 ? "no change" : (k === "ssim" ? v.toFixed(3) : v.toFixed(1));
+          return `<td class="${n !== "Damaged input" && v === best[k] ? "best" : ""}">${shown}</td>`;
+        }).join("") + "</tr>";
+      }
+      html += "</tbody></table>";
+    }
+    html += `<p>${b.images.length} clean photos at up to ${b.max_side} px. Highlighted: best restoration result in each column. Regenerate with <code>python -m src.revive.benchmark --clean data/clean</code>.</p></div>`;
+    box.innerHTML = html;
+  }).catch(() => {});
+
+  // ---------- upload
+  const fileInput = $("#file"), dropzone = $("#dropzone"), status = $("#status");
+  let currentFile = null, lastResult = null;
+
+  $("#hero-cta").addEventListener("click", () => setTimeout(() => fileInput.focus(), 400));
+  ["dragenter", "dragover"].forEach(e => dropzone.addEventListener(e, ev => { ev.preventDefault(); dropzone.classList.add("dragging"); }));
+  ["dragleave", "drop"].forEach(e => dropzone.addEventListener(e, ev => { ev.preventDefault(); dropzone.classList.remove("dragging"); }));
+  dropzone.addEventListener("drop", ev => { const f = ev.dataTransfer.files[0]; if (f) start(f); });
+  fileInput.addEventListener("change", () => { if (fileInput.files[0]) start(fileInput.files[0]); });
+
+  function options() {
+    const form = new FormData();
+    ["scratches", "noise", "fading", "blur"].forEach(n =>
+      form.append(n, document.querySelector(`input[name=${n}]`).checked ? "on" : "off"));
+    form.append("cracks", document.querySelector("select[name=cracks]").value);
+    form.append("deblur", document.querySelector("select[name=deblur]").value);
+    form.append("mode", document.querySelector("input[name=mode]:checked").value);
+    form.append("repair", document.querySelector("input[name=repair]:checked").value);
+    return form;
+  }
+
+  function setStatus(text, isError = false) {
+    status.textContent = text;
+    status.classList.toggle("error", isError);
+  }
+
+  async function send(maskBlob) {
+    const form = options();
+    form.append("image", currentFile);
+    if (maskBlob) {
+      form.append("mask", maskBlob, "mask.png");
+      form.append("snap", $("#snap").checked ? "on" : "off");
+    }
+    const job = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    form.append("job", job);
+    setStatus("");
+    $("#repair-mask").disabled = true;
+    const stopLoading = startLoading(job, maskBlob ? "Repairing with your mask" : `Restoring ${currentFile.name}`);
+    try {
+      const res = await fetch("/api/restore", { method: "POST", body: form });
+      const data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error || "Restoration failed.");
+      stopLoading();
+      show(data, Boolean(maskBlob));
+      setStatus(maskBlob ? "Repaired with your mask." : `Restored ${currentFile.name}.`);
+    } catch (err) {
+      stopLoading();
+      setStatus(err.message.includes("fetch") ? "REVIVE's server isn't responding. Check that it is still running in the terminal." : err.message, true);
+    } finally {
+      $("#repair-mask").disabled = false;
+    }
+  }
+
+  // ---------- loading screen: hides the previous result and shows progress
+  let loadingUrl = null;
+  function startLoading(job, title) {
+    $("#condition").classList.remove("ready");
+    $("#result").classList.remove("ready");
+    $("#full-offer").hidden = true;
+    if (loadingUrl) URL.revokeObjectURL(loadingUrl);
+    loadingUrl = URL.createObjectURL(currentFile);
+    $("#loading-img").src = loadingUrl;
+    $("#loading-title").textContent = title;
+    $("#loading-stage").textContent = "Uploading";
+    const bar = $("#loading-bar"), fill = bar.querySelector("i");
+    let shown = 0.02;
+    const set = (f) => {
+      shown = Math.max(shown, Math.min(f, 0.99));
+      fill.style.width = (shown * 100).toFixed(1) + "%";
+      bar.setAttribute("aria-valuenow", Math.round(shown * 100));
+    };
+    set(0.02);
+    const box = $("#loading");
+    box.hidden = false;
+    box.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+    const started = performance.now();
+    let stopped = false;
+    const tick = async () => {
+      if (stopped) return;
+      const secs = Math.round((performance.now() - started) / 1000);
+      $("#loading-time").textContent = `${secs} s so far. Photos that need the AI models take 1 to 2 minutes.`;
+      try {
+        const p = await (await fetch(`/api/progress/${job}`)).json();
+        if (!stopped && p.fraction) { set(p.fraction); $("#loading-stage").textContent = p.label + "…"; }
+      } catch (e) { /* keep waiting */ }
+      if (!stopped) setTimeout(tick, 700);
+    };
+    setTimeout(tick, 300);
+    return () => { stopped = true; set(1); box.hidden = true; };
+  }
+
+  function start(file) {
+    if (!file.type.startsWith("image/") && !/\.(tif|tiff)$/i.test(file.name)) {
+      setStatus("That file isn't an image. Choose a JPG, PNG, TIFF or WebP.", true);
+      return;
+    }
+    currentFile = file;
+    send(null);
+  }
+
+  // ---------- results
+  const LABELS = { scratches: "Cracks and scratches", noise: "Grain and noise", fading: "Fading", blur: "Blur" };
+  const pct = (x) => (x * 100 < 0.1 && x > 0 ? "<0.1" : (x * 100).toFixed(1)) + "%";
+
+  function explain(name, d) {
+    if (!d.applied) {
+      const r = d.reason || "";
+      if (name === "blur" && r.includes("sharp")) return `Already sharp (measured blur ${d.estimated_sigma.toFixed(2)} px), so no deblurring.`;
+      if (name === "blur" && r.includes("verification")) return "Deblurring was tried but added too much noise, so it was dropped.";
+      if (name === "fading" && r.includes("lift")) return "Blacks are still deep, so the photo isn't faded.";
+      if (name === "noise") return "No noticeable grain.";
+      if (name === "scratches" && r === "no_physical") return "No cracks, tears or missing pieces, so nothing was filled. This photo only needed tone and grain care, so the AI models weren't used.";
+      if (name === "scratches" && r === "scene_none") return "Possible marks were checked against the scene (people, clothing, foliage, bright details); none looked like real cracks or tears, so nothing was filled.";
+      if (name === "scratches") return "No cracks or scratches found.";
+      return r;
+    }
+    if (name === "scratches" && d.detector === "full repair" && d.method && d.method.startsWith("LaMa +")) {
+      const faces = d.faces ? ` Rebuilt ${d.faces} face${d.faces === 1 ? "" : "s"} with ${d.method.split("+ ")[1]}.`
+        : d.policy === "cracks" ? " No crack crossed a face, so faces were left as they were." : " No faces found.";
+      const refill = d.verify_refill > 0 ? ` A check afterwards refilled ${pct(d.verify_refill)} that still looked damaged.` : "";
+      const scope = d.policy === "cracks" ? "confirmed cracks and tears" : "cracks, tears and missing pieces";
+      const scene = d.scene && (d.scene.dropped + d.scene.content_protected) > 0.002
+        ? ` Left ${pct(d.scene.dropped + d.scene.content_protected)} of the photo alone that only looked like damage: clothing folds and patterns, flowers and other bright details${d.scene.people > 0.02 ? `; people cover ${pct(d.scene.people)} of the photo and need stronger evidence` : ""}.` : "";
+      return `Level ${d.level} repair: filled ${pct(d.coverage)} of the photo (${scope}) with the LaMa model.${scene}${faces}${refill}`;
+    }
+    if (name === "scratches" && d.detector === "full repair") {
+      return d.method === "LaMa"
+        ? `Filled ${pct(d.coverage)} of the photo (cracks, peeled seams and missing pieces) with the LaMa model.`
+        : `Filled ${pct(d.coverage)} of the photo (cracks, peeled seams and missing pieces) by copying matching texture from intact areas.`;
+    }
+    if (name === "scratches" && d.painted_coverage !== undefined) {
+      return `You marked ${pct(d.painted_coverage)} of the photo; REVIVE filled the ${pct(d.coverage)} that looked like cracks.`;
+    }
+    if (name === "scratches") {
+      const how = d.detector === "reviewed mask" ? "your mask" : d.detector === "fold" ? "fold tracing" : "thin-line detection";
+      return `Filled in ${pct(d.coverage)} of the photo, found by ${how}.`;
+    }
+    if (name === "noise") return `Reduced grain (estimated noise ${d.estimated_sigma.toFixed(1)} grey levels).`;
+    if (name === "fading") return "Restored contrast lost to fading.";
+    if (name === "blur") {
+      const it = d.verification && d.verification.final_iterations ? d.verification.final_iterations : d.rl_iterations;
+      return d.rl_iterations !== undefined
+        ? `Reversed a blur of ${d.estimated_sigma.toFixed(2)} px with ${it} deconvolution passes. Noise check passed.`
+        : `Sharpened ${pct(d.coverage)} of the photo.`;
+    }
+    return "";
+  }
+
+  const FAMILY_NAMES = { aging: "Light and chemical aging", physical: "Physical damage", quality: "Image quality" };
+  function showCondition(c) {
+    $("#level-num").textContent = c.level;
+    $("#grade").textContent = c.level_name;
+    $("#condition-summary").textContent = c.level_description + " " + c.summary;
+    const plan = { careful: "Recommended repair: careful, classical only.",
+                   gentle: "Recommended repair: AI fill of confirmed cracks and tears only; faces are touched only where a crack crosses them.",
+                   full: "Recommended repair: full AI repair of cracks, tears and faces." };
+    $("#level-line").textContent = plan[c.recommended_repair] || "";
+    $("#level-limit").hidden = !c.limitation;
+    $("#level-limit").textContent = c.limitation || "";
+    const box = $("#families"); box.innerHTML = "";
+    for (const fam of ["aging", "physical", "quality"]) {
+      const col = document.createElement("div");
+      col.innerHTML = `<h4>${FAMILY_NAMES[fam]}</h4><ul></ul>`;
+      const ul = col.querySelector("ul");
+      for (const item of c.categories.filter(x => x.family === fam)) {
+        const li = document.createElement("li");
+        const bars = [1, 2, 3].map(i => `<i class="${item.level_index >= i ? "on" : ""}"></i>`).join("");
+        li.innerHTML = `<div class="row"><span></span><span class="meter" role="img" aria-label="${item.level}">${bars}<span>${item.level.charAt(0).toUpperCase() + item.level.slice(1)}</span></span></div><p class="measure"></p>`;
+        li.querySelector(".row > span").textContent = item.name;
+        li.querySelector(".measure").textContent = item.measure;
+        if (item.level_index >= 2) {
+          const fix = document.createElement("p"); fix.className = "fix"; fix.textContent = item.fix; li.appendChild(fix);
+        }
+        ul.appendChild(li);
+      }
+      box.appendChild(col);
+    }
+    $("#condition").classList.add("ready");
+  }
+
+  function showMeasures(m) {
+    if (!m) return;
+    const rows = [
+      ["Cracks", "cracks", v => pct(v), "lower"],
+      ["Missing pieces", "missing", v => pct(v), "lower"],
+      ["Blur", "blur", v => v.toFixed(2) + " px", "lower"],
+      ["Fine detail, undamaged areas", "sharpness", v => Math.round(v).toLocaleString(), "higher"],
+      ["Grain", "noise", v => v.toFixed(1), "lower"],
+      ["Tonal range, undamaged areas", "range", v => Math.round(v) + " / 255", "higher"],
+    ];
+    const body = $("#measures-body"); body.innerHTML = "";
+    for (const [label, key, fmt, good] of rows) {
+      const b = m.before[key], a = m.after[key];
+      const better = good === "lower" ? a < b * 0.95 : a > b * 1.05;
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${label}</td><td>${fmt(b)}</td><td class="${better ? "better" : ""}">${fmt(a)}</td>`;
+      body.appendChild(tr);
+    }
+    $("#measures-note").textContent =
+      `${pct(m.changed)} of pixels changed. Outside the repaired areas only ${pct(m.changed_outside_repairs)} changed; that's how REVIVE checks it left the rest of the photo alone. Measures are explained under How we measure.`;
+  }
+
+  function show(data, keepMask) {
+    lastResult = data;
+    showMeasures(data.metrics);
+    if (!keepMask && data.condition) showCondition(data.condition);
+    const aiDone = data.repair_used === "ai";
+    $("#full-offer").hidden = aiDone || !modelsReady || !data.condition || data.condition.level < 2;
+    if (data.models_note) $("#models-banner").hidden = false;
+    restoredBlob = null;
+    $("#result").classList.add("ready");
+    resultCompare = buildCompare($("#result-compare"), data.before, data.after, currentFile.name);
+    $("#changed-img").src = data.changed;
+    $("#summary-line").textContent = `${pct(data.changed_fraction)} of pixels changed noticeably; the rest are left as they were.`;
+    const list = $("#decisions"); list.innerHTML = "";
+    const entries = Object.entries(data.decisions);
+    if (!entries.length) list.innerHTML = "<li><p>All repairs are turned off in Repair settings.</p></li>";
+    for (const [name, d] of entries) {
+      const li = document.createElement("li");
+      li.innerHTML = `<div class="name">${LABELS[name] || name}<span class="state ${d.applied ? "applied" : ""}">${d.applied ? "Repaired" : "Skipped"}</span></div><p></p>`;
+      li.querySelector("p").textContent = explain(name, d);
+      list.appendChild(li);
+    }
+    if (data.texture && data.texture.applied) {
+      const li = document.createElement("li");
+      li.innerHTML = `<div class="name">Texture<span class="state applied">Kept</span></div><p></p>`;
+      li.querySelector("p").textContent = "Put the original fine texture back after grain reduction: most of it on people (fabric weave, prints, lace), some on the background. Repaired areas are left as repaired.";
+      list.appendChild(li);
+    }
+    $("#dl-photo").href = data.after;
+    applyFinish();
+    loadPreviews();
+    $("#dl-mask").href = data.mask;
+    $("#dl-report").href = "#";
+    $("#dl-report").onclick = () => {
+      $("#dl-report").href = URL.createObjectURL(new Blob([JSON.stringify(
+        { condition: data.condition, restoration: data.decisions, finishing: fOn.checked ? finishApplied : "off" }, null, 2)],
+        { type: "application/json" }));
+    };
+    const grid = $("#map-grid"); grid.innerHTML = "";
+    [["overall", "Overall damage"], ["scratches", "Cracks and scratches"], ["noise", "Noise"], ["blur", "Blur"], ["fading", "Fading"]]
+      .forEach(([k, label]) => {
+        const f = document.createElement("figure");
+        f.innerHTML = `<img alt="${label} map" src="${data.maps[k]}"><figcaption>${label}</figcaption>`;
+        grid.appendChild(f);
+      });
+    $("#maps").hidden = false;
+    $("#editor-img").src = data.before;
+    if (!keepMask) loadMask(data.mask, data.width, data.height);
+    else selectTab("tab-compare");
+    if (!keepMask) $("#condition").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+  }
+
+  // ---------- finishing
+  let restoredBlob = null, resultCompare = null, finishTimer = null, finishSeq = 0, finishApplied = {};
+  let currentFilter = "neutral", photoHasColour = false, previewTimer = null;
+
+  function updateColourControl() {
+    const slider = $("#f-colour"), note = $("#colour-note");
+    const toned = currentFilter === "sepia";
+    slider.disabled = !fOn.checked || !toned;
+    note.textContent = toned ? "Left fades the sepia tone, right deepens it."
+                             : "Only Sepia has a tint to adjust.";
+  }
+
+  function selectFilter(name) {
+    currentFilter = name;
+    document.querySelectorAll("#filter-grid button").forEach(b => b.setAttribute("aria-pressed", b.dataset.name === name));
+    if (!fOn.checked) { fOn.checked = true; }
+    updateColourControl();
+    scheduleFinish();
+  }
+
+  async function loadPreviews() {
+    if (!lastResult) return;
+    const form = new FormData();
+    form.append("image", await restoredAsBlob(), "restored.png");
+    form.append("auto_tone", $("#f-tone").checked ? "on" : "off");
+    form.append("clarity", $("#f-clarity").value / 100);
+    const res = await fetch("/api/filters", { method: "POST", body: form });
+    const data = await res.json();
+    if (!res.ok || data.error) return;
+    const grid = $("#filter-grid");
+    const existing = grid.querySelectorAll("button");
+    if (existing.length === data.filters.length) {
+      data.filters.forEach((f, i) => { existing[i].querySelector("img").src = f.image; });
+      return;
+    }
+    grid.innerHTML = "";
+    for (const f of data.filters) {
+      const b = document.createElement("button");
+      b.type = "button"; b.dataset.name = f.name;
+      b.setAttribute("aria-pressed", f.name === currentFilter);
+      b.innerHTML = `<img alt="" src="${f.image}"><span>${f.label}</span>`;
+      b.addEventListener("click", () => selectFilter(f.name));
+      grid.appendChild(b);
+    }
+  }
+  function schedulePreviews() { clearTimeout(previewTimer); previewTimer = setTimeout(loadPreviews, 400); }
+  const fOn = $("#f-on"), fControls = $("#f-controls");
+
+  async function restoredAsBlob() {
+    if (!restoredBlob) restoredBlob = await (await fetch(lastResult.after)).blob();
+    return restoredBlob;
+  }
+
+  function setAfter(src) {
+    const img = $("#result-compare .after");
+    if (img) img.src = src;
+    $("#dl-photo").href = src;
+  }
+
+  async function applyFinish() {
+    if (!lastResult) return;
+    fControls.disabled = !fOn.checked;
+    updateColourControl();
+    if (!fOn.checked) { finishApplied = {}; setAfter(lastResult.after); return; }
+    const seq = ++finishSeq;
+    const form = new FormData();
+    form.append("image", await restoredAsBlob(), "restored.png");
+    form.append("auto_tone", $("#f-tone").checked ? "on" : "off");
+    form.append("clarity", $("#f-clarity").value / 100);
+    form.append("colour", $("#f-colour").value / 100);
+    form.append("tone", currentFilter);
+    try {
+      const res = await fetch("/api/finish", { method: "POST", body: form });
+      const data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error || "Finishing failed.");
+      if (seq !== finishSeq) return;            // a newer adjustment is on its way
+      finishApplied = data.applied;
+      photoHasColour = data.has_colour;
+      updateColourControl();
+      setAfter(data.image);
+    } catch (err) { setStatus(err.message, true); }
+  }
+
+  function scheduleFinish() {
+    $("#o-clarity").textContent = $("#f-clarity").value;
+    const c = +$("#f-colour").value;
+    $("#o-colour").textContent = (c > 0 ? "+" : "") + c;
+    clearTimeout(finishTimer);
+    finishTimer = setTimeout(applyFinish, 180);
+  }
+  ["#f-clarity", "#f-colour"].forEach(sel => $(sel).addEventListener("input", scheduleFinish));
+  ["#f-on", "#f-tone"].forEach(sel => $(sel).addEventListener("change", scheduleFinish));
+  ["#f-tone", "#f-clarity"].forEach(sel => $(sel).addEventListener("change", schedulePreviews));
+
+  $("#run-full").addEventListener("click", () => {
+    document.querySelector("input[name=repair][value=full]").checked = true;
+    if (currentFile) send(null);
+  });
+
+  // ---------- tabs
+  const tabs = ["tab-compare", "tab-mask", "tab-changed"];
+  function selectTab(id) {
+    tabs.forEach(t => {
+      const on = t === id, tab = document.getElementById(t);
+      tab.setAttribute("aria-selected", on); tab.tabIndex = on ? 0 : -1;
+      document.getElementById(tab.getAttribute("aria-controls")).hidden = !on;
+    });
+  }
+  tabs.forEach((t, i) => {
+    const el = document.getElementById(t);
+    el.addEventListener("click", () => selectTab(t));
+    el.addEventListener("keydown", e => {
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      const next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+      selectTab(next); document.getElementById(next).focus();
+    });
+  });
+
+  // ---------- mask editor
+  const canvas = $("#mask-canvas"), ctx = canvas.getContext("2d", { willReadFrequently: true });
+  let tool = "paint", drawing = false, last = null, history = [];
+
+  function loadMask(src, w, h) {
+    canvas.width = w; canvas.height = h; history = [];
+    const img = new Image();
+    img.onload = () => {
+      const tmp = document.createElement("canvas"); tmp.width = w; tmp.height = h;
+      const t = tmp.getContext("2d"); t.drawImage(img, 0, 0, w, h);
+      const src = t.getImageData(0, 0, w, h), out = ctx.createImageData(w, h);
+      for (let i = 0; i < src.data.length; i += 4) {
+        if (src.data[i] > 127) { out.data[i] = PLUM[0]; out.data[i + 1] = PLUM[1]; out.data[i + 2] = PLUM[2]; out.data[i + 3] = 255; }
+      }
+      ctx.putImageData(out, 0, 0);
+    };
+    img.src = src;
+  }
+
+  function setTool(t) {
+    tool = t;
+    $("#tool-paint").setAttribute("aria-pressed", t === "paint");
+    $("#tool-erase").setAttribute("aria-pressed", t === "erase");
+  }
+  $("#tool-paint").addEventListener("click", () => setTool("paint"));
+  $("#tool-erase").addEventListener("click", () => setTool("erase"));
+
+  function point(e) {
+    const r = canvas.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * canvas.width / r.width, y: (e.clientY - r.top) * canvas.height / r.height, s: canvas.width / r.width };
+  }
+  function stroke(a, b) {
+    ctx.save();
+    ctx.globalCompositeOperation = tool === "paint" ? "source-over" : "destination-out";
+    ctx.strokeStyle = `rgb(${PLUM.join(",")})`; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.lineWidth = +$("#brush").value * b.s;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    ctx.restore();
+  }
+  canvas.addEventListener("pointerdown", e => {
+    if (!canvas.width) return;
+    canvas.setPointerCapture(e.pointerId);
+    history.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
+    if (history.length > 25) history.shift();
+    drawing = true; last = point(e); stroke(last, last);
+  });
+  canvas.addEventListener("pointermove", e => { if (!drawing) return; const p = point(e); stroke(last, p); last = p; });
+  ["pointerup", "pointercancel"].forEach(ev => canvas.addEventListener(ev, () => { drawing = false; }));
+  $("#undo").addEventListener("click", () => { const h = history.pop(); if (h) ctx.putImageData(h, 0, 0); });
+  $("#clear").addEventListener("click", () => {
+    history.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  });
+
+  $("#repair-mask").addEventListener("click", () => {
+    if (!currentFile) return;
+    const w = canvas.width, h = canvas.height;
+    const src = ctx.getImageData(0, 0, w, h);
+    const out = document.createElement("canvas"); out.width = w; out.height = h;
+    const o = out.getContext("2d"), img = o.createImageData(w, h);
+    for (let i = 0; i < src.data.length; i += 4) {
+      const v = src.data[i + 3] > 0 ? 255 : 0;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255;
+    }
+    o.putImageData(img, 0, 0);
+    out.toBlob(blob => send(blob), "image/png");
+  });
+})();
+</script>
+</body>
+</html>

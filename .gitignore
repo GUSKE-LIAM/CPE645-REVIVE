@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+outputs/
+models/
+data/clean/
+data/real_damaged/
+data/masks/
+
+.venv/
+.idea/
+.DS_Store
+data/kaggle/
+levels_report.csv
